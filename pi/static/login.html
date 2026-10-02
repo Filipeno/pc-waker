@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark">
+<title>PC Waker</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="PC Waker">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main class="login">
+  <img src="/icon.svg" alt="" width="64" height="64">
+  <h1>PC Waker</h1>
+  <form method="post" action="/login">
+    <label for="pw">Password</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <p class="error">{{error}}</p>
+    <button class="primary" type="submit">Log in</button>
+  </form>
+</main>
+</body>
+</html>

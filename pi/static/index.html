@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>PC Waker</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="PC Waker">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>PC Waker</h1>
+    <form method="post" action="/logout"><button class="link" type="submit">Log out</button></form>
+  </header>
+
+  <section class="hero">
+    <p id="headline" class="headline">Checking…</p>
+    <button id="wake" class="wake" type="button" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+      <span id="wakeLabel">Wake PC</span>
+    </button>
+    <p id="wakeNote" class="note" aria-live="polite"></p>
+  </section>
+
+  <section class="cards">
+    <article class="card" id="cardPc">
+      <span class="dot"></span>
+      <div><h2>PC</h2><p class="detail">—</p></div>
+    </article>
+    <article class="card" id="cardApollo">
+      <span class="dot"></span>
+      <div><h2>Apollo</h2><p class="detail">—</p></div>
+    </article>
+    <article class="card" id="cardSessions">
+      <span class="dot"></span>
+      <details class="grow" id="sessionsBox">
+        <summary><span class="sum"><h2>Claude sessions</h2><span class="detail">—</span></span><span class="chev" aria-hidden="true"></span></summary>
+        <ul class="sessions"></ul>
+      </details>
+    </article>
+    <article class="card" id="cardVault" hidden>
+      <span class="dot"></span>
+      <details class="grow" id="vaultBox">
+        <summary><span class="sum"><h2>Password vault</h2><span class="detail">—</span></span><span class="chev" aria-hidden="true"></span></summary>
+        <ul class="vault-lines"></ul>
+      </details>
+    </article>
+    <article class="card" id="cardSleep">
+      <span class="dot"></span>
+      <details class="grow" id="sleepBox">
+        <summary><span class="sum"><h2>Auto sleep</h2><span class="detail">—</span></span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings">
+          <p class="hint" id="sleepWhy"></p>
+          <div class="setting">
+            <div class="grow"><div>Sleep after no input for</div><div class="hint">Keyboard and mouse at the PC, including input streamed through Apollo. You get a warning 2 min before.</div></div>
+            <span class="num"><input type="number" id="sleepIdle" min="5" max="240" step="5" inputmode="numeric" aria-label="Minutes"> min</span>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Keep awake until</div><div class="hint">Pauses auto-sleep until this time (today, or tomorrow if it has passed)</div>
+              <div class="times"><input type="time" id="keepUntil" aria-label="Keep awake until"></div></div>
+            <label class="switch"><input type="checkbox" id="keepOn" aria-label="Keep awake"><span></span></label>
+          </div>
+          <div class="hint">This week</div>
+          <p class="week" id="sleepWeek"></p>
+          <p class="hint" id="sleepPower"></p>
+          <div class="hint">Sleeps and wakes</div>
+          <ul class="events" id="sleepLog"></ul>
+        </div>
+      </details>
+      <label class="switch"><input type="checkbox" id="sleepOn" aria-label="Auto sleep on"><span></span></label>
+    </article>
+    <article class="card" id="cardNotify">
+      <span class="dot"></span>
+      <details class="grow" id="notifyBox">
+        <summary><span class="sum"><h2>Notifications</h2><span class="detail">—</span></span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings">
+          <div class="setting">
+            <div class="grow"><div>Quiet hours</div><div class="hint">Notifications arrive silently</div>
+              <div class="times"><input type="time" id="quietFrom" aria-label="Quiet from"> – <input type="time" id="quietTo" aria-label="Quiet until"></div></div>
+            <label class="switch"><input type="checkbox" id="quietOn" aria-label="Quiet hours"><span></span></label>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Only when I'm away</div><div class="hint">Hold Claude notifications while the PC has had keyboard or mouse input in the last 3 min</div></div>
+            <label class="switch"><input type="checkbox" id="awayOnly" aria-label="Only when away"><span></span></label>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Claude counts as stuck after</div><div class="hint">Working, but nothing new in the transcript</div></div>
+            <span class="num"><input type="number" id="stuckMin" min="5" max="240" step="5" inputmode="numeric" aria-label="Minutes"> min</span>
+          </div>
+          <button type="button" class="small" id="testNotify">Send a test notification</button>
+          <p class="hint" id="notifyHint"></p>
+          <div class="hint">Recent</div>
+          <ul class="events"></ul>
+        </div>
+      </details>
+      <label class="switch"><input type="checkbox" id="notifyOn" aria-label="Notifications on"><span></span></label>
+    </article>
+    <article class="card" id="cardPcLights" hidden>
+      <span class="dot"></span>
+      <div class="grow"><h2>PC lights</h2><p class="detail">—</p></div>
+      <label class="switch"><input type="checkbox" id="pcLights"><span></span></label>
+    </article>
+    <article class="card" id="cardPiLeds" hidden>
+      <span class="dot"></span>
+      <div class="grow"><h2>Pi lights</h2><p class="detail">—</p></div>
+      <label class="switch"><input type="checkbox" id="piLeds"><span></span></label>
+    </article>
+  </section>
+
+  <footer class="updated">
+    <div id="updated"></div>
+    <a id="getApp" class="applink" href="/app/PC-Waker.apk" hidden>Get the Android app</a>
+  </footer>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

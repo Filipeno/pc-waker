@@ -1,0 +1,19 @@
+=== MikroTik (paste into WinBox > New Terminal, or ssh admin@192.168.3.1) ===
+
+# OPTIONAL. pc-waker finds the PC by MAC, so this is not required. It only keeps the IP stable:
+/ip dhcp-server lease make-static [find mac-address=AA:BB:CC:DD:EE:01]
+/ip dhcp-server lease print where mac-address=AA:BB:CC:DD:EE:01
+
+# WireGuard: only needed if the page does NOT load on the phone over the VPN.
+/interface wireguard print
+/interface list member print
+#   The WireGuard interface must be allowed to forward to the LAN. With the default
+#   firewall, add it to the LAN list (replace wireguard1 with the name printed above):
+/interface list member add list=LAN interface=wireguard1
+#   On the phone, the tunnel's AllowedIPs must include 192.168.3.0/24 (or 0.0.0.0/0).
+
+=== BIOS (Gigabyte B650 GAMING X AX V2, F31) ===
+Del at boot, F2 = Advanced Mode.
+  Settings > Platform Power > ErP          = Disabled
+  Settings > Platform Power > Wake on LAN  = Enabled   (on some versions: Settings > IO Ports)
+F10 save. Then run "4 Test wake from shutdown.cmd".

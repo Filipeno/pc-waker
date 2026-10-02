@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Pi LED on/off requests from the pc-waker page
+
+[Path]
+# pc-waker runs unprivileged and only writes "on" or "off" here. This root unit does the switching.
+PathChanged=/var/lib/pc-waker/pi-leds-request
+Unit=pi-leds-request.service
+
+[Install]
+WantedBy=multi-user.target

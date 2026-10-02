@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Turn the Raspberry Pi 4's LEDs off or back on, at runtime, with no reboot.
+
+    sudo pi-leds off      green ACT, red PWR and both Ethernet jack LEDs off
+    sudo pi-leds on       everything back as it was
+    pi-leds status        show the current mode
+    sudo pi-leds apply    re-apply the saved mode (run at boot by pi-leds.service)
+    sudo pi-leds request  apply the mode the pc-waker page asked for (run by pi-leds.path)
+
+The choice survives reboots: pi-leds.service re-applies it at boot.
+Board LEDs are switched through /sys/class/leds. The Ethernet jack LEDs belong to the
+BCM54213PE PHY and are switched through its LED selector (shadow register 0x0D of MII
+register 0x1C), via the standard SIOCGMIIREG/SIOCSMIIREG ioctls.
+"""
+import fcntl
+import json
+import socket
+import struct
+import sys
+from pathlib import Path
+
+STATE = Path("/var/lib/pi-leds")
+MODE_FILE = STATE / "mode"
+SAVED_FILE = STATE / "saved.json"
+REQUEST_FILE = Path("/var/lib/pc-waker/pi-leds-request")   # written by the pc-waker page
+LEDS = Path("/sys/class/leds")
+BOARD_LEDS = ("led0", "led1")                      # led0 = green ACT, led1 = red PWR
+DEFAULTS = {"led0": "mmc0", "led1": "default-on", "eth": 0xAA}   # Pi 4 firmware defaults
+
+IFACE = b"eth0"
+SIOCGMIIPHY, SIOCGMIIREG, SIOCSMIIREG = 0x8947, 0x8948, 0x8949
+SHADOW_REG, LED_SELECTOR = 0x1C, 0x0D
+LED_OFF_BOTH = 0xEE                                # BCM_LED_SRC_OFF for LED1 and LED2
+
+
+# ---------------------------------------------------------------- Ethernet PHY
+
+def _mii(cmd, phy=0, reg=0, val=0):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        buf = bytearray(struct.pack("16sHHHH", IFACE, phy, reg, val, 0) + bytes(8))
+        fcntl.ioctl(s, cmd, buf)
+        return struct.unpack_from("HHHH", buf, 16)   # phy_id, reg_num, val_in, val_out
+
+
+def eth_led_get() -> int:
+    phy = _mii(SIOCGMIIPHY)[0]
+    _mii(SIOCSMIIREG, phy, SHADOW_REG, LED_SELECTOR << 10)   # select shadow 0x0D for reading
+    return _mii(SIOCGMIIREG, phy, SHADOW_REG)[3] & 0xFF
+
+
+def eth_led_set(value: int) -> None:
+    phy = _mii(SIOCGMIIPHY)[0]
+    _mii(SIOCSMIIREG, phy, SHADOW_REG, 0x8000 | (LED_SELECTOR << 10) | (value & 0xFF))
+
+
+# ---------------------------------------------------------------- board LEDs
+
+def trigger_get(led: str) -> str:
+    text = (LEDS / led / "trigger").read_text()
+    return text[text.index("[") + 1:text.index("]")]
+
+
+def board_set(led: str, trigger: str) -> None:
+    (LEDS / led / "trigger").write_text(trigger)
+    if trigger == "none":
+        (LEDS / led / "brightness").write_text("0")
+
+
+# ---------------------------------------------------------------- modes
+
+def current_mode() -> str:
+    try:
+        return MODE_FILE.read_text().strip()
+    except OSError:
+        return "on"
+
+
+def turn_off() -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    if current_mode() != "off":   # remember what "on" looked like, once
+        saved = {led: trigger_get(led) for led in BOARD_LEDS}
+        try:
+            saved["eth"] = eth_led_get()
+        except OSError:
+            pass
+        SAVED_FILE.write_text(json.dumps(saved))
+    for led in BOARD_LEDS:
+        board_set(led, "none")
+    try:
+        eth_led_set(LED_OFF_BOTH)
+    except OSError as e:
+        print(f"Ethernet LEDs: {e}", file=sys.stderr)
+    MODE_FILE.write_text("off\n")
+
+
+def turn_on() -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    try:
+        saved = {**DEFAULTS, **json.loads(SAVED_FILE.read_text())}
+    except (OSError, ValueError):
+        saved = dict(DEFAULTS)
+    for led in BOARD_LEDS:
+        board_set(led, saved[led] if saved[led] != "none" else DEFAULTS[led])
+    try:
+        eth_led_set(saved["eth"] if saved["eth"] != LED_OFF_BOTH else DEFAULTS["eth"])
+    except OSError as e:
+        print(f"Ethernet LEDs: {e}", file=sys.stderr)
+    MODE_FILE.write_text("on\n")
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "off":
+        turn_off()
+    elif cmd == "on":
+        turn_on()
+    elif cmd == "apply":
+        turn_off() if current_mode() == "off" else turn_on()
+    elif cmd == "request":
+        try:
+            want = REQUEST_FILE.read_text().strip()
+        except OSError:
+            return
+        if want == "off":
+            turn_off()
+        elif want == "on":
+            turn_on()
+    elif cmd != "status":
+        sys.exit(__doc__)
+    print(f"Pi LEDs: {current_mode()}")
+
+
+if __name__ == "__main__":
+    main()

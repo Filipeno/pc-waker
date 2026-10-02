@@ -1,0 +1,28 @@
+[Unit]
+Description=pc-waker: web page to wake the PC and show its status
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=filip
+WorkingDirectory=/home/filip/pc-waker
+ExecStart=/usr/bin/python3 /home/filip/pc-waker/server.py
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=pc-waker
+
+# Hardening. The app only needs to read its folder, open sockets and run ping.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

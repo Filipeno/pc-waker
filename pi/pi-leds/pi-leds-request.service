@@ -1,0 +1,6 @@
+[Unit]
+Description=Apply a Pi LED on/off request from the pc-waker page
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi-leds request

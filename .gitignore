@@ -1,0 +1,11 @@
+pi/pc-waker.env
+pc/agent.json
+pc/agent.log
+__pycache__/
+pc/OpenRGB/
+android/build/
+android/release.keystore
+android/keystore.pass
+android/*.apk
+android/*.idsig
+android/PC-Waker.json

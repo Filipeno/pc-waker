@@ -1,0 +1,12 @@
+[Unit]
+Description=Re-apply the saved Pi LED mode (on/off) at boot
+# The Ethernet PHY must be up before its LED register can be written.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi-leds apply
+
+[Install]
+WantedBy=multi-user.target
