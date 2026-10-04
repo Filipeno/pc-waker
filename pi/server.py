@@ -554,7 +554,10 @@ class Handler(BaseHTTPRequestHandler):
                 clean = {"scores": scores, "fw": str(report.get("fw", ""))[:20],
                          "uptime_s": _num(report.get("uptime_s")),
                          "rssi": int(report.get("rssi", 0)), "channel": int(report.get("channel", 0)),
-                         "ip": ip}
+                         "ip": ip,
+                         # Firmware counters (pings, CSI packets by kind), shown on the card.
+                         "diag": {str(k)[:20]: v if isinstance(v, (int, float)) else str(v)[:20]
+                                  for k, v in list((report.get("diag") or {}).items())[:12]}}
             except (ValueError, TypeError, KeyError, IndexError, AttributeError):
                 return self.json(400, {"error": "bad report"})
             self.state.room.on_report(clean)

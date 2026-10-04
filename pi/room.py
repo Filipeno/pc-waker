@@ -144,7 +144,7 @@ class Room:
         now = time.time()
         entered = False
         with self.lock:
-            self.sensor = {k: report.get(k) for k in ("fw", "uptime_s", "rssi", "channel")}
+            self.sensor = {k: report.get(k) for k in ("fw", "uptime_s", "rssi", "channel", "diag")}
             self.sensor["ip"] = report.get("ip")
             self.sensor_at = time.monotonic()
             if self.offline_since is not None and time.monotonic() - self.offline_since >= OFFLINE_NOTIFY_S:
