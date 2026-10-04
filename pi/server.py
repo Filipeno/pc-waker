@@ -255,7 +255,7 @@ class State:
             self.probe_at = time.monotonic()
             return self.probe
 
-    def status(self) -> dict:
+    def status(self, room_s: int = room.SHOW_SCORES) -> dict:
         probe = self.probe_pc()
         age = time.monotonic() - self.agent_at if self.agent else None
         fresh = age is not None and age < AGENT_STALE
@@ -276,7 +276,7 @@ class State:
             "notify": {"settings": self.notifier.settings, "recent": self.notifier.recent()},
             "autosleep": self.autosleep.status(fresh),
             "vault": vault_status.read(),
-            "room": self.room.status(),
+            "room": self.room.status(room_s),
             "now": time.time(),
         }
 
@@ -401,7 +401,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/status":
             if not self.authed():
                 return self.json(401, {"error": "login required"})
-            return self.json(200, self.state.status())
+            # ?room_s=N: N seconds of room-sensor scores (default 300, max 1 h), for tuning.
+            try:
+                room_s = min(max(int(parse_qs(url.query).get("room_s", ["300"])[0]), 10), 3600)
+            except ValueError:
+                room_s = 300
+            return self.json(200, self.state.status(room_s))
         if url.path == "/api/events":
             # The app's notification service long-polls here with the WebView's login cookie.
             if not self.authed():

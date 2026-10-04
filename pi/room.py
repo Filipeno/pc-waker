@@ -245,7 +245,7 @@ class Room:
                                    "Presence won't keep the PC awake or wake it.",
                                    key, group="room-offline", force_quiet=True)
 
-    def status(self) -> dict:
+    def status(self, history_s: int = SHOW_SCORES) -> dict:
         with self.lock:
             now = time.time()
             age = time.monotonic() - self.sensor_at if self.sensor else None
@@ -253,7 +253,7 @@ class Room:
             if self.visit_start is not None and self.last_motion is not None:
                 visits.append([self.visit_start, now if self.present(now) else self.last_motion])
             day0 = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-            recent = list(self.scores)[-SHOW_SCORES:]
+            recent = [x for x in self.scores if now - x[0] <= history_s]
             th = self.threshold()
             return {
                 "settings": dict(self.settings),
