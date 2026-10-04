@@ -1,8 +1,8 @@
 """Automatic sleep: the Pi decides when the PC may sleep and tells the agent in its report reply.
 
 The PC sleeps (S3) only when nothing blocks it (no Claude session working or waiting for you, no
-Apollo stream, no Windows update install, no big download, not kept awake) and
-there has been no keyboard/mouse input for the set time. Two minutes before, the phone gets a
+Apollo stream, no Windows update install, no big download, not kept awake, nobody moving in the
+room per the room sensor) and there has been no keyboard/mouse input for the set time. Two minutes before, the phone gets a
 warning with a "Stay awake" button. Every sleep and wake is logged from Windows' own resume events.
 """
 import json
@@ -45,6 +45,7 @@ class AutoSleep:
         self.last_uptime = None
         self.awake_since = None                      # a wake counts as activity: no sleep right after
         self.view = {}                               # last computed state, for the page
+        self.room = None                             # room.Room, set by the server
 
     @staticmethod
     def _load(path: Path, default):
@@ -126,13 +127,16 @@ class AutoSleep:
         rx = si.get("rx_bps")
         if rx and rx > DOWNLOAD_BPS:
             why.append(f"downloading {rx / 1e6:.1f} MB/s")
+        here = self.room.sleep_blocker(now) if self.room else None
+        if here:
+            why.append(here)
         return why
 
-    def on_report(self, agent: dict, last_wol=None) -> bool:
+    def on_report(self, agent: dict, last_wol=None, wol_by="the page") -> bool:
         """Called with each cleaned agent report. Returns True when the PC should sleep now."""
         now = time.time()
         with self.lock:
-            self._track_sleep(agent, now, last_wol)
+            self._track_sleep(agent, now, last_wol, wol_by)
             idle = agent.get("input_idle_s")
             if idle is not None:
                 # Waking the PC (e.g. from the phone) is activity even though nobody typed.
@@ -172,7 +176,7 @@ class AutoSleep:
                 print(f"auto-sleep: telling the PC to sleep (idle {int(idle)} s)", flush=True)
             return sleep
 
-    def _track_sleep(self, agent, now, last_wol):
+    def _track_sleep(self, agent, now, last_wol, wol_by="the page"):
         """Log a sleep from a gap in the reports: same boot (uptime kept growing) and Windows
         logged "entering sleep" (Kernel-Power 42) during the gap. Wake = first report after it."""
         gap = now - self.last_report_at if self.last_report_at else 0
@@ -184,7 +188,7 @@ class AutoSleep:
             slept = agent.get("last_sleep_at")
             same_boot = up is not None and self.last_uptime is not None and up > self.last_uptime
             if same_boot and slept and self.last_report_at - 60 <= slept <= now:
-                self._add_sleep(slept, now, "Wake-on-LAN from the page"
+                self._add_sleep(slept, now, f"Wake-on-LAN from {wol_by}"
                                 if last_wol and slept <= last_wol <= now else "")
         self.last_report_at, self.last_uptime = now, up
 

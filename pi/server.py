@@ -7,6 +7,7 @@ Standard library only, so nothing needs a wheel on the Pi's 32-bit ARM.
     python3 server.py setup        create pc-waker.env (secrets) and set the password
     python3 server.py set-password change the password (logs out every browser)
     python3 server.py agent-token  print the token the PC agent needs
+    python3 server.py room-token   print (and create on first use) the room sensor's token
     python3 server.py find-pc      find the PC's current IP by MAC and ping it (exit 0 = on)
 """
 import base64
@@ -32,6 +33,7 @@ import locate
 import notify
 import autosleep
 import vault_status
+import room
 from locate import Locator
 
 HERE = Path(__file__).resolve().parent
@@ -213,11 +215,15 @@ class State:
         self.agent = None
         self.agent_at = 0.0          # monotonic
         self.last_wake = None        # wall clock
+        self.last_wake_by = ""       # "the page" or "the room sensor"
         self.last_wake_mono = -1e9
         self.fails = {}              # ip -> [monotonic timestamps]
         self.lights_file = _state_file().parent / "pc-lights"
         self.notifier = notify.Notifier(_state_file().parent)
         self.autosleep = autosleep.AutoSleep(_state_file().parent, self.notifier)
+        self.room = room.Room(_state_file().parent, self.notifier,
+                              wake=lambda: self.wake("the room sensor"), pc_on=self.agent_fresh)
+        self.autosleep.room = self.room
         try:
             self.pc_lights_want = self.lights_file.read_text().strip() or None
         except OSError:
@@ -229,6 +235,9 @@ class State:
             self.lights_file.write_text(want + "\n")
         except OSError:
             pass
+
+    def agent_fresh(self) -> bool:
+        return self.agent is not None and time.monotonic() - self.agent_at < AGENT_STALE
 
     def probe_pc(self) -> dict:
         with self.lock:
@@ -267,16 +276,18 @@ class State:
             "notify": {"settings": self.notifier.settings, "recent": self.notifier.recent()},
             "autosleep": self.autosleep.status(fresh),
             "vault": vault_status.read(),
+            "room": self.room.status(),
             "now": time.time(),
         }
 
-    def wake(self) -> bool:
+    def wake(self, by: str = "the page") -> bool:
         with self.lock:
             if time.monotonic() - self.last_wake_mono < WAKE_COOLDOWN:
                 return False
             wol.send(self.cfg["PC_MAC"], self.cfg["WOL_BROADCAST"], self.cfg["WOL_SOURCE_IP"])
             self.last_wake_mono = time.monotonic()
             self.last_wake = time.time()
+            self.last_wake_by = by
             self.probe = None   # next status call probes fresh
             return True
 
@@ -518,6 +529,37 @@ class Handler(BaseHTTPRequestHandler):
             self.log_message(f"auto-sleep settings {settings}")
             return self.json(200, {"ok": True, "settings": settings})
 
+        if path == "/api/room-settings":
+            if not (self.authed() and self.same_origin_api()):
+                return self.json(401, {"error": "login required"})
+            try:
+                new = json.loads(data or b"{}")
+                if not isinstance(new, dict):
+                    raise ValueError
+                settings = self.state.room.update_settings(new)
+            except (ValueError, TypeError, KeyError):
+                return self.json(400, {"error": "bad settings"})
+            self.log_message(f"room settings {settings}")
+            return self.json(200, {"ok": True, "settings": settings})
+
+        if path == "/api/room":
+            # The ESP32 room sensor (the room-presence project) posts its scores every 2 s.
+            token = self.state.cfg.get("ROOM_TOKEN", "")
+            auth = self.headers.get("Authorization", "")
+            if not token or not hmac.compare_digest(auth.encode(), f"Bearer {token}".encode()):
+                return self.json(401, {"error": "bad token"})
+            try:
+                report = json.loads(data)
+                scores = [(float(x[0]), int(x[1])) for x in report["scores"][:120]]
+                clean = {"scores": scores, "fw": str(report.get("fw", ""))[:20],
+                         "uptime_s": _num(report.get("uptime_s")),
+                         "rssi": int(report.get("rssi", 0)), "channel": int(report.get("channel", 0)),
+                         "ip": ip}
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                return self.json(400, {"error": "bad report"})
+            self.state.room.on_report(clean)
+            return self.json(200, {"ok": True})
+
         if path == "/api/test-notification":
             if not (self.authed() and self.same_origin_api()):
                 return self.json(401, {"error": "login required"})
@@ -564,7 +606,7 @@ class Handler(BaseHTTPRequestHandler):
             with self.state.lock:
                 self.state.agent, self.state.agent_at = clean, time.monotonic()
             self.state.notifier.observe(sessions, clean["input_idle_s"])
-            sleep = self.state.autosleep.on_report(clean, self.state.last_wake)
+            sleep = self.state.autosleep.on_report(clean, self.state.last_wake, self.state.last_wake_by)
             # The reply carries the lights state the page asked for and the auto-sleep decision;
             # the agent applies both.
             return self.json(200, {"ok": True, "pc_lights": self.state.pc_lights_want, "sleep": sleep})
@@ -616,6 +658,13 @@ def main():
         print("Password changed. Restart the service: sudo systemctl restart pc-waker")
     elif cmd == "agent-token":
         print(load_config()["AGENT_TOKEN"])
+    elif cmd == "room-token":
+        cfg = load_config()
+        if not cfg.get("ROOM_TOKEN"):
+            cfg["ROOM_TOKEN"] = secrets.token_urlsafe(32)
+            write_env(ENV_FILE, {"ROOM_TOKEN": cfg["ROOM_TOKEN"]})
+            print("Created. Restart the service: sudo systemctl restart pc-waker", file=sys.stderr)
+        print(cfg["ROOM_TOKEN"])
     elif cmd == "find-pc":
         cfg = dict(DEFAULTS)
         cfg.update(read_env(ENV_FILE))
@@ -628,6 +677,7 @@ def main():
         cfg = load_config()
         Handler.state = State(cfg)
         threading.Thread(target=vault_status.watch, args=(Handler.state.notifier,), daemon=True).start()
+        threading.Thread(target=Handler.state.room.watch, daemon=True).start()
         srv = ThreadingHTTPServer((cfg["BIND"], int(cfg["PORT"])), Handler)
         srv.daemon_threads = True
         print(f"pc-waker listening on {cfg['BIND']}:{cfg['PORT']}", flush=True)

@@ -186,3 +186,11 @@ details.empty summary { cursor: default; }
 .applink { display: inline-block; margin-top: 10px; color: var(--accent); text-decoration: none; font-size: 14px; padding: 6px 10px; }
 .applink[hidden] { display: none; }
 .vault-lines { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+/* room card */
+.room-chart { display: block; width: 100%; height: 72px; background: #1a1e24; border-radius: 9px; }
+.timeline { position: relative; height: 14px; margin-top: -8px; background: #1a1e24; border-radius: 7px; overflow: hidden; }
+.timeline span { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--ok); opacity: .8; }
+.timeline i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); }
+.timeline b { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: .6; }
+.tl-labels { display: flex; justify-content: space-between; margin-top: -11px; color: var(--muted); font-size: 11px; }
+.settings input#roomFixed { width: 6.5em; }

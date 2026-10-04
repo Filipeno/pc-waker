@@ -12,6 +12,7 @@ let ledsPending = false;
 let lightsPending = false;
 let notifyPending = false;
 let sleepPending = false;
+let roomPending = false;
 let pendingOpen = null;        // session id from "#s=<id>" (tapped notification), opened after render
 const openChats = new Set();   // which session chats are expanded, kept across refreshes
 
@@ -157,6 +158,7 @@ function render(s) {
   renderNotify(s.notify);
   renderSleep(s.autosleep, s.now);
   renderVault(s.vault);
+  renderRoom(s.room, s.now);
   if (pendingOpen) openSession(a.fresh);
 
   // PC lights card: shown while the agent reports (it applies the change through OpenRGB)
@@ -290,6 +292,144 @@ function keepUntilEpoch() {
   t.setHours(h, m, 0, 0);
   if (t <= new Date()) t.setDate(t.getDate() + 1);
   return t.getTime() / 1000;
+}
+
+// Room card: presence from the ESP32 Wi-Fi sensor, live signal graph, today's visits, settings.
+function renderRoom(r, now) {
+  $("cardRoom").hidden = !r || !(r.sensor || r.last_motion);
+  if (!r || $("cardRoom").hidden) return;
+  const st = r.settings;
+  const hm = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (!roomPending) {
+    let cls, text;
+    if (!r.fresh) {
+      cls = "warn";
+      text = r.sensor ? `Sensor offline · last data ${fmtDuration(r.sensor.age_s)} ago` : "Sensor offline";
+    } else if (r.threshold == null) {
+      cls = ""; text = "Learning what a quiet room looks like…";
+    } else if (r.present) {
+      cls = "ok";
+      text = `Someone is here · moved ${fmtDuration(Math.max(0, now - r.last_motion))} ago`;
+    } else {
+      cls = "";
+      text = r.last_motion ? `Empty · last movement ${fmtDuration(now - r.last_motion)} ago` : "Empty";
+    }
+    setCard("cardRoom", cls, text);
+  }
+  if (!$("roomBox").contains(document.activeElement)) {
+    $("roomBlock").checked = st.block_sleep;
+    $("roomPresent").value = st.present_min;
+    $("roomWake").checked = st.wake_on_enter;
+    $("roomFrom").value = st.wake_from;
+    $("roomTo").value = st.wake_to;
+    $("roomEmpty").value = st.empty_min;
+    $("roomSens").value = st.sensitivity;
+    $("roomFixed").value = st.threshold || 0;
+  }
+  if ($("roomBox").open) drawRoomChart(r);
+
+  // Today: green = someone here, amber tick = PC woken by the sensor, white = now.
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const t0 = day0.getTime() / 1000;
+  const pct = (t) => `${Math.min(100, Math.max(0, (t - t0) / 864))}%`;
+  const bar = $("roomToday");
+  bar.replaceChildren();
+  for (const [a, b] of r.today) {
+    const seg = document.createElement("span");
+    seg.style.left = pct(a);
+    seg.style.width = `${Math.max(0, (b - a) / 864)}%`;
+    seg.title = `${hm(a)}–${hm(b)}`;
+    bar.append(seg);
+  }
+  for (const w of r.wakes) {
+    if (w.at < t0) continue;
+    const tick = document.createElement("i");
+    tick.style.left = pct(w.at);
+    bar.append(tick);
+  }
+  const nowMark = document.createElement("b");
+  nowMark.style.left = pct(now);
+  bar.append(nowMark);
+
+  const sn = r.sensor;
+  $("roomSensor").textContent = sn
+    ? `Sensor ${sn.ip || ""} · firmware ${sn.fw} · Wi-Fi ${sn.rssi} dBm, channel ${sn.channel} · ${sn.frames} packets/s · up ${fmtDuration(sn.uptime_s)}`
+      + (r.fresh ? "" : ` · last data ${fmtDuration(sn.age_s)} ago`)
+    : "";
+
+  const list = $("roomVisits");
+  list.replaceChildren();
+  const items = r.visits.map((v) => ({ at: v[0], el: [line("ev-title", `${new Date(v[0] * 1000).toLocaleDateString([], { weekday: "short" })} ${hm(v[0])} → ${r.present && v === r.visits[0] && v[1] >= now - 5 ? "now" : hm(v[1])}`),
+    line("ev-meta", `Moving around for ${fmtDuration(v[1] - v[0])}`)] }))
+    .concat(r.wakes.map((w) => ({ at: w.at, el: [line("ev-title", `${new Date(w.at * 1000).toLocaleDateString([], { weekday: "short" })} ${hm(w.at)} · PC woken`),
+      line("ev-meta", w.sent ? "Someone came in, Wake-on-LAN sent" : "Someone came in, wake not sent (another wake was just sent)")] })))
+    .sort((x, y) => y.at - x.at).slice(0, 8);
+  if (!items.length) list.append(line("hint", "Nothing yet."));
+  for (const it of items) {
+    const li = document.createElement("li");
+    li.append(...it.el);
+    list.append(li);
+  }
+}
+
+// Last 5 minutes of the sensor's score (log scale) with the motion threshold as a dashed line.
+function drawRoomChart(r) {
+  const c = $("roomChart");
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  c.width = Math.round(w * dpr);
+  c.height = Math.round(h * dpr);
+  const g = c.getContext("2d");
+  g.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const pts = r.scores.filter((p) => p[1] > 0);
+  const vals = pts.map((p) => Math.log10(p[1]));
+  if (r.threshold) vals.push(Math.log10(r.threshold));
+  if (!pts.length) {
+    $("roomChartHint").textContent = r.fresh ? "Waiting for data…" : "No recent data.";
+    return;
+  }
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1) { const mid = (hi + lo) / 2; lo = mid - 0.5; hi = mid + 0.5; }
+  const pad = 6;
+  const x = (age) => w - (age / 300) * w;
+  const y = (v) => h - pad - ((Math.log10(v) - lo) / (hi - lo)) * (h - 2 * pad);
+  g.lineWidth = 1.5;
+  g.strokeStyle = css.getPropertyValue("--accent");
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(x(p[0]), y(p[1])) : g.moveTo(x(p[0]), y(p[1]))));
+  g.stroke();
+  if (r.threshold) {
+    g.strokeStyle = css.getPropertyValue("--warn");
+    g.setLineDash([4, 4]);
+    g.beginPath();
+    g.moveTo(0, y(r.threshold));
+    g.lineTo(w, y(r.threshold));
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = css.getPropertyValue("--ok");
+    for (const p of pts) if (p[1] > r.threshold) g.fillRect(x(p[0]) - 1.5, y(p[1]) - 1.5, 3, 3);
+  }
+  $("roomChartHint").textContent = "Signal movement, last 5 minutes. Above the dashed line = movement"
+    + (r.threshold ? ` (threshold ${r.threshold.toPrecision(2)}${r.auto && r.baseline ? `, quiet level ${r.baseline.toPrecision(2)}` : ""}).` : ".");
+}
+
+async function saveRoom(change) {
+  roomPending = true;
+  try {
+    const r = await fetch("/api/room-settings", {
+      method: "POST",
+      headers: { "X-Requested-With": "pc-waker", "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    });
+    if (r.status === 401) { location.href = "/login"; return; }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  } catch (e) {
+    $("roomChartHint").textContent = `Couldn't save: ${e.message}`;
+  }
+  roomPending = false;
+  refresh();
 }
 
 async function saveNotify(change) {
@@ -504,6 +644,25 @@ $("sleepIdle").addEventListener("change", (ev) => {
 });
 $("keepOn").addEventListener("change", (ev) => saveSleep({ keep_awake_until: ev.target.checked ? keepUntilEpoch() : 0 }));
 $("keepUntil").addEventListener("change", () => { if ($("keepOn").checked) saveSleep({ keep_awake_until: keepUntilEpoch() }); });
+$("roomBlock").addEventListener("change", (ev) => saveRoom({ block_sleep: ev.target.checked }));
+$("roomWake").addEventListener("change", (ev) => saveRoom({ wake_on_enter: ev.target.checked }));
+$("roomFrom").addEventListener("change", (ev) => ev.target.value && saveRoom({ wake_from: ev.target.value }));
+$("roomTo").addEventListener("change", (ev) => ev.target.value && saveRoom({ wake_to: ev.target.value }));
+for (const [id, key, lo, hi] of [["roomPresent", "present_min", 1, 120], ["roomEmpty", "empty_min", 2, 240]]) {
+  $(id).addEventListener("change", (ev) => {
+    const v = Math.round(Number(ev.target.value));
+    if (v >= lo && v <= hi) saveRoom({ [key]: v });
+  });
+}
+$("roomSens").addEventListener("change", (ev) => {
+  const v = Number(ev.target.value);
+  if (v >= 1.2 && v <= 50) saveRoom({ sensitivity: v });
+});
+$("roomFixed").addEventListener("change", (ev) => {
+  const v = Number(ev.target.value || 0);
+  if (v >= 0 && v < 1) saveRoom({ threshold: v });
+});
+$("roomBox").addEventListener("toggle", () => { if ($("roomBox").open) refresh(); });
 $("notifyOn").addEventListener("change", (ev) => saveNotify({ muted: !ev.target.checked }));
 $("quietOn").addEventListener("change", (ev) => saveNotify({ quiet_on: ev.target.checked }));
 $("quietFrom").addEventListener("change", (ev) => ev.target.value && saveNotify({ quiet_from: ev.target.value }));

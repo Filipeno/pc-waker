@@ -254,6 +254,22 @@ hours asleep × (awake idle draw − sleep draw).
 - Offline simulations: blockers, warning withdrawn on input, stay-awake.
 - Right after the resume, "Windows Update is working" (MoUsoCoreWorker) correctly blocked sleep.
 
+## Room sensor (`pi/room.py`)
+
+An ESP32 in the PC room measures Wi-Fi CSI (the firmware and placement guide are in the separate
+`room-presence` project) and posts a movement score per second to `POST /api/room`, using
+`Authorization: Bearer <ROOM_TOKEN>` (`python3 server.py room-token` creates and prints the token).
+The Pi learns the quiet level and decides:
+
+- **Someone is here** (movement in the last 10 min) is an auto-sleep blocker. If the sensor goes
+  offline, nothing is blocked and the phone is told after 15 min.
+- **Someone came in** (movement after ≥20 min empty), the PC is off (agent not reporting) and it's
+  within the wake hours (07:00–23:00): send WoL, at most once per 15 min, with a quiet notification.
+  The sleep log then says "Wake-on-LAN from the room sensor".
+- The **Room** card (hidden until the first report) has a 5-minute signal graph with the threshold,
+  today's timeline, visits/wakes and all settings. State: `/var/lib/pc-waker/room.json` (settings) and
+  `room-log.json` (7 days of visits and wakes).
+
 ## Security model
 
 Anyone who reaches this page and logs in can turn the PC on, so:

@@ -78,6 +78,47 @@
       </details>
       <label class="switch"><input type="checkbox" id="sleepOn" aria-label="Auto sleep on"><span></span></label>
     </article>
+    <article class="card" id="cardRoom" hidden>
+      <span class="dot"></span>
+      <details class="grow" id="roomBox">
+        <summary><span class="sum"><h2>Room</h2><span class="detail">—</span></span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings">
+          <canvas id="roomChart" class="room-chart" aria-label="Signal movement, last 5 minutes"></canvas>
+          <p class="hint" id="roomChartHint"></p>
+          <div class="hint">Today</div>
+          <div class="timeline" id="roomToday"></div>
+          <div class="tl-labels"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+          <div class="setting">
+            <div class="grow"><div>Keep the PC awake while someone is here</div><div class="hint">Auto sleep waits while the sensor sees movement</div></div>
+            <label class="switch"><input type="checkbox" id="roomBlock" aria-label="Keep awake while someone is here"><span></span></label>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Someone is here until</div><div class="hint">this long after the last movement</div></div>
+            <span class="num"><input type="number" id="roomPresent" min="1" max="120" step="1" inputmode="numeric" aria-label="Minutes"> min</span>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Wake the PC when someone comes in</div><div class="hint">Only between these times</div>
+              <div class="times"><input type="time" id="roomFrom" aria-label="Wake from"> – <input type="time" id="roomTo" aria-label="Wake until"></div></div>
+            <label class="switch"><input type="checkbox" id="roomWake" aria-label="Wake on entry"><span></span></label>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Counts as coming in after the room was empty for</div></div>
+            <span class="num"><input type="number" id="roomEmpty" min="2" max="240" step="1" inputmode="numeric" aria-label="Minutes"> min</span>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Sensitivity</div><div class="hint">Movement = the signal wobbles this many times more than when the room is quiet. Lower = more sensitive.</div></div>
+            <span class="num"><input type="number" id="roomSens" min="1.2" max="50" step="0.5" inputmode="decimal" aria-label="Times the quiet level"> ×</span>
+          </div>
+          <div class="setting">
+            <div class="grow"><div>Fixed threshold</div><div class="hint">0 = automatic (sensitivity × quiet level of the last hour)</div></div>
+            <span class="num"><input type="number" id="roomFixed" min="0" step="any" inputmode="decimal" aria-label="Fixed threshold"></span>
+          </div>
+          <p class="hint" id="roomSensor"></p>
+          <div class="hint">Visits</div>
+          <ul class="events" id="roomVisits"></ul>
+        </div>
+      </details>
+    </article>
     <article class="card" id="cardNotify">
       <span class="dot"></span>
       <details class="grow" id="notifyBox">
