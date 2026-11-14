@@ -183,8 +183,6 @@ details.empty summary { cursor: default; }
   background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 14px;
   font-weight: 600; font-size: 17px;
 }
-.applink { display: inline-block; margin-top: 10px; color: var(--accent); text-decoration: none; font-size: 14px; padding: 6px 10px; }
-.applink[hidden] { display: none; }
 .vault-lines { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 /* room card */
 .room-chart { display: block; width: 100%; height: 72px; background: #1a1e24; border-radius: 9px; }

@@ -677,8 +677,7 @@ $("testNotify").addEventListener("click", async () => {
   $("notifyHint").textContent = r.ok ? "Test sent. It should appear on your phone within a few seconds." : `Failed: HTTP ${r.status}`;
   refresh();
 });
-$("notifyHint").textContent = /PCWakerApp/.test(navigator.userAgent) ? ""
-  : "Notifications are shown by the PC Waker Android app.";
+$("notifyHint").textContent = "Phone notifications now come from the Mission Control app.";
 window.addEventListener("hashchange", () => { takeHash(); refresh(); });
 takeHash();
 
@@ -689,9 +688,6 @@ try {
 $("sessionsBox").addEventListener("toggle", () => {
   try { localStorage.setItem("sessionsOpen", $("sessionsBox").open ? "1" : "0"); } catch (e) {}
 });
-
-// Offer the Android app in phone browsers, but not inside the app itself.
-$("getApp").hidden = !/Android/.test(navigator.userAgent) || /PCWakerApp/.test(navigator.userAgent);
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 refresh();

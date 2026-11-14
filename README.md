@@ -83,63 +83,13 @@ The Pi only probes the PC while someone has the page open.
   and `favicon.ico`, all served without login. The old shortcut showed Portainer's icon (another app on
   the same Pi). Delete the shortcut and add it to the home screen again to pick up the new icon.
 
-## Android app (`android/`)
+## Android app: retired 2026-11
 
-`PC-Waker.apk` (about 53 KB) wraps the page in a WebView and starts the VPN when needed:
-
-1. On launch it asks the Pi for `/manifest.webmanifest`. If the Pi answers (home Wi-Fi, or the VPN is
-   already up), it opens the page straight away.
-2. If the Pi doesn't answer, it asks the official WireGuard app to bring the saved tunnel **up**
-   (`SET_TUNNEL_UP`). It never sends `SET_TUNNEL_DOWN` any more: WireGuard's remote-control receiver
-   starts its VPN service with a plain `startService()`, which Android 8+ refuses while WireGuard is in
-   the background ("Not allowed to start service ... app is in background"). So "down" works but "up"
-   may not, and the 2026-09-25 "restart" (down, then up) left filip's tunnel off on 2026-09-28.
-   - If WireGuard is exempt from battery optimisation (Settings > Apps > WireGuard > Battery >
-     Unrestricted), the quiet request is enough.
-   - Otherwise, after 5 s, PC Waker opens WireGuard (a foreground app may start its service), sends "up"
-     again, waits up to 15 s for the Pi and switches back to itself.
-   - If that fails too, it shows a checklist with **Open WireGuard** and **WireGuard battery settings**.
-   The tunnel is **left running** (filip's choice).
-3. When the app comes back to the foreground it re-checks. While it is open, it probes the Pi every 20 s,
-   and after two misses in a row it reconnects the same way.
-
-**Recommended: Android Settings > Network > VPN > WireGuard (gear) > Always-on VPN**. The system then
-starts the tunnel itself and restarts it if WireGuard is killed, so PC Waker never has to, and
-notifications keep arriving. Leave "Block connections without VPN" off: the tunnel only covers some apps.
-The home public IP is static, so the fixed-IP endpoint is fine and no DDNS is needed.
-
-One-time setup on the phone:
-- **WireGuard > Settings > Advanced > "Allow remote control apps"**: on. Without it, WireGuard silently
-  ignores the request.
-- If the tunnel uses split tunnelling ("Applications: N included"), **include PC Waker** in the tunnel's
-  application list. Otherwise its traffic bypasses the VPN. The phone tunnel is `klient-3`
-  (192.168.33.13, AllowedIPs 192.168.3.0/24 + 192.168.33.0/24).
-- On the first remote launch, PC Waker asks for the tunnel name (exactly as it appears in WireGuard) and
-  for the "control WireGuard tunnels" permission.
-- The login cookie persists, so you log in once.
-
-Download: the page shows **Get the Android app** in Android browsers (hidden inside the app). It
-serves `/app/PC-Waker.apk` from `~/pc-waker/downloads/`, login required.
-
-Build (no Gradle, no Android Studio): `android\build.ps1` runs aapt2, javac (with
-`core-lambda-stubs.jar`), d8, zipalign and apksigner. It needs JDK 17 and the SDK packages
-`platforms;android-35` + `build-tools;35.0.1` in `%LOCALAPPDATA%\Android\Sdk`. **Keep
-`android/release.keystore` and `keystore.pass`**: Android only installs an update over the old app when
-it is signed with the same key. To ship a build, run `androiduild.ps1 -Release 1.2.0`: it builds that
-version and creates the GitHub release `v1.2.0` with `PC-Waker.apk` and `PC-Waker.json` (needs `gh`, logged in
-as the repo owner). It also copies both to `~/pc-waker/downloads/` on the Pi for builds older than 1.1.0.
-
-**Auto-update**: every time the app starts, it reads `PC-Waker.json` from the latest GitHub release
-(`https://github.com/Filipeno/pc-waker/releases/latest/download/PC-Waker.json`; no VPN or login needed). If
-that `versionCode` is higher than the installed one, a small banner at the bottom says "PC Waker 1.2.0 is
-available" with **Update** and ✕; it hides itself after 12 s and comes back on the next start. Update
-downloads `PC-Waker.apk` from the same release and installs it through Android's PackageInstaller. The
-first time, Android asks to allow "install unknown apps" for PC Waker. Android then shows its own "update
-this app?" screen. The update replaces the running app, so it closes; open it again. Builds 1.0.261002.x
-(before 1.1.0) check the Pi's `/app/version.json` instead and show a dialog; builds older than 1.0.261002
-have no updater: install the APK once by hand from the release page.
+The PC Waker Android app (the old `android/` folder) is **retired. Use Mission Control** (`Filipeno/mission-control`), which replaced it. The source, build script and signing key were moved out of this repo to `D:\projekty\_archive\pc-waker-android\` (not deleted). The Pi no longer serves `/app/PC-Waker.apk` or `/app/version.json`, and the page has no download link. The server itself is unchanged and keeps running: Mission Control's Pi service (mc-pi) calls its API on `127.0.0.1:8765` (`/api/events`, `/api/status`, `/api/wake`, `/api/pc-lights`, `/api/autosleep`, `/api/stay-awake`, `/api/room-settings`).
 
 ## Phone notifications
+
+> Since 2026-11 these events are consumed by Mission Control (via mc-pi), not the retired PC Waker app; the text below describes the old app's behaviour.
 
 The app shows notifications itself (filip's choice over self-hosted ntfy or Telegram). Nothing goes
 through Google/Firebase or any third party, and nothing is published: the phone reaches the Pi over the

@@ -421,24 +421,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, self.state.notifier.wait(since, wait))
             except (BrokenPipeError, ConnectionResetError):
                 return None   # the phone dropped the long-poll (network change): nothing to do
-        if url.path == "/app/PC-Waker.apk":
-            if not self.authed():
-                return self.redirect("/login")
-            apk = HERE / "downloads" / "PC-Waker.apk"
-            if not apk.is_file():
-                return self.send(404, "not built yet")
-            return self.send(200, apk.read_bytes(), "application/vnd.android.package-archive",
-                             {"Content-Disposition": 'attachment; filename="PC-Waker.apk"'})
-        if url.path == "/app/version.json":
-            # The app checks this on start and offers the APK above when its versionCode is higher.
-            # build.ps1 writes PC-Waker.json next to the APK; both are copied here together.
-            if not self.authed():
-                return self.json(401, {"error": "login required"})
-            try:
-                info = json.loads((HERE / "downloads" / "PC-Waker.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                return self.json(404, {"error": "no version info"})
-            return self.json(200, info)
         path = PUBLIC_ALIASES.get(url.path, url.path)
         if path in PUBLIC_FILES:
             return self.static(path.lstrip("/"))

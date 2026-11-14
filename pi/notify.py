@@ -1,6 +1,6 @@
 """Phone notifications: turns changes in the PC agent's session reports into events for the app.
 
-The Android app keeps one long-poll open on /api/events and shows each delivered event as a
+The phone app (Mission Control, via mc-pi) keeps one long-poll open on /api/events and shows each delivered event as a
 notification. Every event carries a dedupe key, so each one fires at most once, even across restarts.
 """
 import json
