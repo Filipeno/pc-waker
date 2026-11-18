@@ -221,13 +221,25 @@ function Get-DownloadActivity {
     return $why
 }
 
+# AI mode (D:\ai-hub\bin\pc-mode.ps1) keeps the PC awake: blocks only while the state says ai AND the model server runs,
+# so a crashed script or a stale state can never hold the PC awake.
+function Get-AiModeActivity {
+    $why = @()
+    $dir = if ($env:AIHUB_STATE) { $env:AIHUB_STATE } else { 'D:\ai-hub\state' }
+    try {
+        $m = (Get-Content -LiteralPath (Join-Path $dir 'pc-mode.json') -Raw -ErrorAction Stop | ConvertFrom-Json).mode
+        if ($m -eq 'ai' -and (Get-Process llama-server -ErrorAction SilentlyContinue)) { $why += 'AI mode is on (ai-mode)' }
+    } catch {}
+    return $why
+}
+
 function Get-SleepInputs {
     $stream = Get-ApolloStream
     $gpu = $null
     if ($nvidiaSmi) { try { $gpu = [double]((& $nvidiaSmi --query-gpu=power.draw --format=csv,noheader,nounits) | Select-Object -First 1) } catch {} }
     return @{
         apollo_stream = $stream.active; apollo_last_end = $stream.last_end
-        updates = @(Get-UpdateActivity); downloads = @(Get-DownloadActivity); rx_bps = Get-ReceiveRate
+        updates = @(Get-UpdateActivity) + @(Get-AiModeActivity); downloads = @(Get-DownloadActivity); rx_bps = Get-ReceiveRate
         cpu_w = if ($rapl) { try { [Math]::Round($rapl.NextValue() / 1000, 1) } catch { $null } } else { $null }
         gpu_w = $gpu
     }
