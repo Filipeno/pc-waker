@@ -95,6 +95,8 @@ class Room:
         self.sensor = None                           # last report's metadata
         self.sensor_at = 0.0                         # monotonic
         self.offline_since = None                    # monotonic, for the offline notification
+        self.watching_since = None                   # wall clock: scores arrive without a gap since then
+        self.last_report = 0.0                       # wall clock
 
     @staticmethod
     def _load(path: Path, default):
@@ -151,10 +153,13 @@ class Room:
                 self.notifier.cancel("room-offline")
             self.offline_since = None
             scores = report["scores"]
+            if self.watching_since is None or now - self.last_report > SENSOR_STALE:
+                self.watching_since = now            # nobody watched the room before: it may not have been empty
+            self.last_report = now
             for i, (score, frames) in enumerate(scores):
                 t = now - (len(scores) - 1 - i)
                 self.sensor["frames"] = frames
-                if score < 0 or frames < MIN_FRAMES:
+                if not score >= 0 or frames < MIN_FRAMES:   # also skips NaN
                     continue
                 self.scores.append((t, score))
                 th = self.threshold()
@@ -173,6 +178,9 @@ class Room:
         """Record motion at t. Returns True when this is someone entering an empty room."""
         s = self.settings
         prev = self.last_motion
+        # Empty = watched the whole time without movement. After a sensor or Pi outage the count starts again.
+        # Never "entered" on the very first motion ever seen (fresh install, unknown history).
+        entered = prev is not None and t - max(prev, self.watching_since or t) >= s["empty_min"] * 60
         if prev is None or t - prev > s["present_min"] * 60:
             # A new visit: close the previous one.
             if prev is not None and self.visit_start is not None:
@@ -181,12 +189,11 @@ class Room:
             self.last_motion = t
             self._save_log()
             print(f"room: movement, previous one {'never seen' if prev is None else _ago(t - prev)}", flush=True)
-            # Never "entered" on the very first motion ever seen (fresh install, unknown history).
-            return prev is not None and t - prev >= s["empty_min"] * 60
+            return entered
         self.last_motion = t
         if int(t) // 60 != int(prev) // 60:
             self._save_log()   # at most once a minute
-        return False
+        return entered
 
     def _maybe_wake(self, now):
         s = self.settings
@@ -203,11 +210,14 @@ class Room:
         if reason:
             print(f"room: someone came in, not waking the PC: {reason}", flush=True)
             return
-        sent = self.wake_fn()
+        try:
+            sent = self.wake_fn()
+        except Exception:      # already logged by the server; the sensor's report itself was fine
+            sent = False
         with self.lock:
             self.wakes.append({"at": now, "sent": bool(sent)})
             self._save_log()
-        print(f"room: someone came in, wake {'sent' if sent else 'NOT sent (cooldown)'}", flush=True)
+        print(f"room: someone came in, wake {'sent' if sent else 'NOT sent (cooldown or error)'}", flush=True)
         if sent:
             self.notifier.emit("room", "Waking the PC", "Someone came into the room.",
                                f"room-wake:{int(now)}", group="room", force_quiet=True)

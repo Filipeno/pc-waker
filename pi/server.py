@@ -17,6 +17,7 @@ import hmac
 import html
 import ipaddress
 import json
+import math
 import os
 import secrets
 import socket
@@ -203,6 +204,10 @@ def pi_leds_mode():
         return None   # pi-leds not installed
 
 
+class WakeError(Exception):
+    """The magic packet could not be sent."""
+
+
 class State:
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -218,6 +223,7 @@ class State:
         self.last_wake_by = ""       # "the page" or "the room sensor"
         self.last_wake_mono = -1e9
         self.fails = {}              # ip -> [monotonic timestamps]
+        self.login_lock = threading.Lock()
         self.lights_file = _state_file().parent / "pc-lights"
         self.notifier = notify.Notifier(_state_file().parent)
         self.autosleep = autosleep.AutoSleep(_state_file().parent, self.notifier)
@@ -284,7 +290,11 @@ class State:
         with self.lock:
             if time.monotonic() - self.last_wake_mono < WAKE_COOLDOWN:
                 return False
-            wol.send(self.cfg["PC_MAC"], self.cfg["WOL_BROADCAST"], self.cfg["WOL_SOURCE_IP"])
+            try:
+                wol.send(self.cfg["PC_MAC"], self.cfg["WOL_BROADCAST"], self.cfg["WOL_SOURCE_IP"])
+            except (OSError, ValueError) as e:      # e.g. WOL_SOURCE_IP is no longer this Pi's address
+                print(f"wake NOT sent: {e}", flush=True)
+                raise WakeError(str(e)) from e
             self.last_wake_mono = time.monotonic()
             self.last_wake = time.time()
             self.last_wake_by = by
@@ -320,6 +330,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "pc-waker"
     sys_version = ""
     state: State = None  # set in main()
+    timeout = 30         # a client that stops in the middle of a request doesn't keep its thread forever
 
     # -- helpers
     def log_message(self, fmt, *args):
@@ -373,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self, limit=65536) -> bytes:
         n = int(self.headers.get("Content-Length") or 0)
-        if n > limit:
+        if not 0 <= n <= limit:   # read(-1) would read until the client hangs up
             raise ValueError("body too large")
         return self.rfile.read(n)
 
@@ -451,11 +462,15 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.client_address[0]
 
         if path == "/login":
-            if self.state.locked_out(ip):
-                return self.redirect("/login?e=locked")
             pw = parse_qs(data.decode("utf-8", "replace")).get("password", [""])[0]
-            if not check_password(pw, self.state.cfg["PASSWORD_HASH"]):
-                self.state.record_fail(ip)
+            # One check at a time: parallel guesses must not all pass the lockout before the first one is counted.
+            with self.state.login_lock:
+                if self.state.locked_out(ip):
+                    return self.redirect("/login?e=locked")
+                ok = check_password(pw, self.state.cfg["PASSWORD_HASH"])
+                if not ok:
+                    self.state.record_fail(ip)
+            if not ok:
                 self.log_message("login FAILED")
                 time.sleep(1)
                 return self.redirect("/login?e=bad")
@@ -471,7 +486,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/wake":
             if not (self.authed() and self.same_origin_api()):
                 return self.json(401, {"error": "login required"})
-            if not self.state.wake():
+            try:
+                sent = self.state.wake()
+            except WakeError as e:
+                return self.json(502, {"error": f"could not send the wake packet: {e}"})
+            if not sent:
                 return self.json(429, {"error": f"wait {WAKE_COOLDOWN}s between wake requests"})
             self.log_message("WAKE sent")
             return self.json(200, {"ok": True, "sent_at": self.state.last_wake})
@@ -553,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(401, {"error": "bad token"})
             try:
                 report = json.loads(data)
-                scores = [(float(x[0]), int(x[1])) for x in report["scores"][:120]]
+                scores = [(float(x[0]), int(x[1])) for x in report["scores"][:120] if math.isfinite(float(x[0]))]
                 clean = {"scores": scores, "fw": str(report.get("fw", ""))[:20],
                          "uptime_s": _num(report.get("uptime_s")),
                          "rssi": int(report.get("rssi", 0)), "channel": int(report.get("channel", 0)),
