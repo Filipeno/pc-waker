@@ -340,6 +340,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
                          "form-action 'self'; base-uri 'none'")
+        self.send_header("Permissions-Policy",
+                         "accelerometer=(), ambient-light-sensor=(), autoplay=(), "
+                         "bluetooth=(), camera=(), clipboard-read=(), "
+                         "clipboard-write=(self), display-capture=(), "
+                         "encrypted-media=(), fullscreen=(self), geolocation=(), "
+                         "gyroscope=(), hid=(), magnetometer=(), microphone=(), "
+                         "midi=(), payment=(), serial=(), usb=()")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         for k, v in headers.items():
             self.send_header(k, v)
         self.end_headers()
@@ -384,6 +393,13 @@ class Handler(BaseHTTPRequestHandler):
     # -- routes
     def do_HEAD(self):
         self.do_GET()
+
+    def _method_not_allowed(self):
+        # Without these, BaseHTTPRequestHandler answers a bare 501 with none of
+        # send()'s security headers and no Allow (RFC 9110 MUST on 405).
+        self.send(405, "method not allowed", headers={"Allow": "GET, HEAD, POST"})
+
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_TRACE = _method_not_allowed
 
     def do_GET(self):
         url = urlsplit(self.path)
