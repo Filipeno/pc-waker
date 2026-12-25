@@ -97,17 +97,18 @@ class Notifier:
 
     def emit(self, kind: str, title: str, body: str, key: str, *, open_hash: str = "",
              group: str = "", claude: bool = False, input_idle_s=None, actions=None,
-             force_quiet: bool = False) -> bool:
+             force_quiet: bool = False, hold: str = "") -> bool:
         """Record an event once per key and wake the waiting app. Returns True if it is new.
 
         `actions`: up to 3 buttons, each {"label", "post": "/api/...", "body": {...}}; the app POSTs
         the body with the login cookie. `force_quiet` sends it on the silent channel.
+        `hold`: a reason to keep the event in the log only, never on the phone.
         """
         with self.cond:
             if any(e["key"] == key for e in self.events):
                 return False
             s = self.settings
-            why = ""
+            why = hold
             if s["muted"] and kind != "cancel":
                 why = "muted"
             elif claude and s["away_only"] and input_idle_s is not None and input_idle_s < AWAY_AFTER_S:
@@ -212,5 +213,7 @@ class Notifier:
                 if sid not in seen and prev["status"] in ("busy", "waiting"):
                     self.emit("error", "Claude session ended while working", prev["title"],
                               f"{sid}:gone", open_hash=f"#s={sid}", group=f"claude:{sid}",
-                              claude=True, input_idle_s=input_idle_s)
+                              claude=True, input_idle_s=input_idle_s,
+                              # Every background job ends like this, so a push here is almost always false.
+                              hold="log only: background jobs end this way too")
         self.sessions = seen
