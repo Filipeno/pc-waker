@@ -85,7 +85,7 @@ The Pi only probes the PC while someone has the page open.
 
 ## Android app: retired 2026-11
 
-The PC Waker Android app (the old `android/` folder) is **retired. Use Mission Control** (`Filipeno/mission-control`), which replaced it. The source, build script and signing key were moved out of this repo to `D:\projekty\_archive\pc-waker-android\` (not deleted). The Pi no longer serves `/app/PC-Waker.apk` or `/app/version.json`, and the page has no download link. The server itself is unchanged and keeps running: Mission Control's Pi service (mc-pi) calls its API on `127.0.0.1:8765` (`/api/events`, `/api/status`, `/api/wake`, `/api/pc-lights`, `/api/autosleep`, `/api/stay-awake`, `/api/room-settings`).
+The PC Waker Android app (the old `android/` folder) is **retired. Use Mission Control** (`Filipeno/mission-control`), which replaced it. The source, build script and signing key were removed from this repo and deleted on 2026-11-14. The Pi no longer serves `/app/PC-Waker.apk` or `/app/version.json`, and the page has no download link. The server itself is unchanged and keeps running: Mission Control's Pi service (mc-pi) calls its API on `127.0.0.1:8765` (`/api/events`, `/api/status`, `/api/wake`, `/api/pc-lights`, `/api/autosleep`, `/api/stay-awake`, `/api/room-settings`).
 
 ## Phone notifications
 
@@ -317,7 +317,7 @@ A DHCP reservation on the MikroTik is still a good idea, but it is optional.
 
 ### Pi
 ```bash
-scp -r pi/server.py pi/notify.py pi/autosleep.py pi/wol.py pi/wol_test.sh pi/pc-waker.service pi/static pi:pc-waker/
+scp -r pi/server.py pi/locate.py pi/notify.py pi/autosleep.py pi/room.py pi/vault_status.py pi/wol.py pi/wol_test.sh pi/pc-waker.service pi/static pi:pc-waker/
 ssh -t pi 'cd ~/pc-waker && python3 server.py setup'      # generates secrets, asks for the password
 ssh pi 'sudo cp ~/pc-waker/pc-waker.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now pc-waker'
 ```
@@ -350,6 +350,8 @@ pi/server.py              web server, auth, probes, CLI (setup / set-password / 
 pi/locate.py              finds the PC's current IP by MAC (ARP table, agent report, subnet sweep)
 pi/notify.py              phone notification events: Claude session changes, dedupe, mute/quiet/away, long-poll
 pi/autosleep.py           auto-sleep decision (blockers, idle, 2 min warning), sleep log, energy estimate
+pi/room.py                room sensor: quiet level, presence, wake when someone comes in
+pi/vault_status.py        Vaultwarden health for the page and the notifications
 pi/wol.py                 magic packet sender
 pi/pi-leds/               pi-leds tool (/usr/local/sbin) and its systemd units (also usable from the command line)
 pi/wol_test.sh            one-shot WoL test that sends no pings while the PC sleeps
