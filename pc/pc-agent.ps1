@@ -171,7 +171,14 @@ function Get-ApolloStream {
         # Apollo starts a new log when it starts: with no stream since, count from its first line.
         $first = [regex]::Match([Text.Encoding]::UTF8.GetString($head), '^\W*\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')
         if ($first.Success) { $r.last_end = & $stamp $first.Groups[1].Value }
-        $ms = [regex]::Matches([Text.Encoding]::UTF8.GetString($buf), '\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d+\]: Info: CLIENT (CONNECTED|DISCONNECTED)')
+        $pattern = '\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d+\]: Info: CLIENT (CONNECTED|DISCONNECTED)'
+        $ms = [regex]::Matches([Text.Encoding]::UTF8.GetString($buf), $pattern)
+        # A long stream logs more than the tail after CONNECTED: then read the whole log.
+        if (-not $ms.Count -and $n -eq 65536) {
+            $fs = [IO.File]::Open($apolloLog, 'Open', 'Read', 'ReadWrite')
+            try { $all = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
+            $ms = [regex]::Matches($all, $pattern)
+        }
         foreach ($m in $ms) {
             if ($m.Groups[2].Value -eq 'DISCONNECTED') {
                 $r.last_end = & $stamp $m.Groups[1].Value
