@@ -456,7 +456,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         try:
-            data = self.body()
+            # The PC agent reports up to 50 sessions with their chats, far over the form limit.
+            data = self.body(1 << 20 if path == "/api/agent" else 65536)
         except ValueError:
             return self.send(413, "too large")
         ip = self.client_address[0]
